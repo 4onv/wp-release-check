@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "wp-release-check"
-version = "0.1.0"
+version = "0.2.0"
 description = "Build, validate and compare WordPress plugin release ZIPs offline"
 readme = "README.md"
 requires-python = ">=3.10"
