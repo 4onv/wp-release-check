@@ -80,7 +80,14 @@ class ReleaseTests(unittest.TestCase):
                           ("demo/DEMO.php", "DUPLICATE"), ("demo/../a", "PATH"),
                           ("demo/link\\a", "PATH"), ("/demo/absolute", "PATH")]:
             with self.subTest(path=bad):
-                self.bundle(extras={bad: "extra"})
+                # Windows normalizes backslashes during ZIP creation. Insert
+                # the literal byte afterwards in both equal-length file names.
+                stored = bad.replace("\\", "!")
+                self.bundle(extras={stored: "extra"})
+                if stored != bad:
+                    raw = self.path.read_bytes()
+                    self.assertEqual(raw.count(stored.encode()), 2)
+                    self.path.write_bytes(raw.replace(stored.encode(), bad.encode()))
                 self.invoke(code=1)
                 self.assertIn(code, self.codes)
 
