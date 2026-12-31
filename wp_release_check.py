@@ -186,7 +186,27 @@ def excluded(path):
                for p in path.casefold().split("/"))
 
 
-def package(source, dest, slug):
+def release_number(value):
+    """Order simple numeric releases. Leave prereleases and custom tags alone."""
+    if not re.fullmatch(r"[0-9]{1,9}(?:\.[0-9]{1,9}){0,3}", value):
+        return None
+    parts = tuple(int(p) for p in value.split("."))
+    return parts + (0,) * (4 - len(parts))
+
+
+def exclusion_paths(values):
+    """Accept literal paths relative to the staging directory."""
+    result = set()
+    for value in values:
+        path = value.removesuffix("/")
+        if (any(part in {"", ".", ".."} for part in path.split("/"))
+                or any(char in path for char in "\\:*?[]")):
+            raise ValueError(f"Use a literal, relative path with forward slashes for --exclude: {value!r}")
+        result.add(path)
+    return result
+
+
+def package(source, dest, slug, exclusions=()):
     """Build with fixed timestamps, modes and sort order. Never follow links."""
     if not re.fullmatch(r"[a-z0-9]+(?:-[a-z0-9]+)*", slug):
         raise ValueError("Use a lowercase folder slug with letters, numbers and single hyphens")
@@ -194,17 +214,27 @@ def package(source, dest, slug):
         raise ValueError("Build source must be a real directory")
     total = 0
     paths = []
+    requested = exclusion_paths(exclusions)
+    skipped = set()
+
+    def omit(root, name):
+        relative = (Path(root) / name).relative_to(source).as_posix()
+        if relative in requested:
+            skipped.add(relative)
+            return True
+        return excluded(name)
+
 
     def fail(exc):
         raise exc
 
     for root, dirs, names in os.walk(source, onerror=fail):
-        dirs[:] = [d for d in dirs if not excluded(d)]
+        dirs[:] = [d for d in dirs if not omit(root, d)]
         for d in dirs:
             if (Path(root) / d).is_symlink():
                 raise ValueError(f"Cannot package linked folder {d!r}")
         for name in names:
-            if excluded(name):
+            if omit(root, name):
                 continue
             path = Path(root) / name
             if path.is_symlink() or not path.is_file():
@@ -213,6 +243,10 @@ def package(source, dest, slug):
             if total > MAX_ARCHIVE_BYTES:
                 raise ValueError("Build sources exceed the 128 MiB size limit")
             paths.append((path.relative_to(source).as_posix(), path))
+
+    if requested != skipped:
+        missing = sorted(requested - skipped)
+        raise ValueError(f"Unmatched --exclude path(s): {missing!r}")
 
     with zipfile.ZipFile(dest, "w") as output:
         for relative, path in sorted(paths):
@@ -243,6 +277,11 @@ def compare(report, prior):
         report.error("SLUG", "The installation folder changed since the previous release.")
     if old != new and report.plugin["version"] == prior.plugin["version"]:
         report.error("BUMP", "Files changed but the plugin version stayed the same.")
+    previous_version = release_number(prior.plugin["version"])
+    next_version = release_number(report.plugin["version"])
+    if previous_version is not None and next_version is not None and next_version < previous_version:
+        report.error("DOWNGRADE", f"Version {report.plugin['version']!r} is older than "
+                     f"previous release {prior.plugin['version']!r}.")
     for key, label in (("requires_wp", "WordPress"), ("requires_php", "PHP")):
         before = wp_version(prior.plugin[key])
         after = wp_version(report.plugin[key])
@@ -276,7 +315,7 @@ def run(args):
     slug = args.slug or args.build.resolve().name
     with tempfile.TemporaryDirectory(dir=args.zip.parent) as temp:
         candidate = Path(temp) / "candidate.zip"
-        package(args.build, candidate, slug)
+        package(args.build, candidate, slug, args.exclude)
         report = validate(args, candidate)
         if status(report, args.strict) == 0:
             # An exclusive open protects an existing release even if the name
@@ -353,6 +392,8 @@ def main(argv=None):
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("zip", type=Path, help="Plugin ZIP to check, or a new ZIP to create")
     parser.add_argument("--build", type=Path, metavar="DIR", help="Build a ZIP from a plugin folder")
+    parser.add_argument("--exclude", metavar="PATH", action="append", default=[],
+                        help="Skip one literal file or folder relative to --build. Repeat as needed.")
     parser.add_argument("--slug", help="Override the folder name for --build")
     parser.add_argument("--previous", type=Path, metavar="ZIP", help="Compare with a prior release")
     parser.add_argument("--expect-version", help="Exact expected PHP Version, e.g. 1.2.3")
@@ -364,6 +405,8 @@ def main(argv=None):
     args = parser.parse_args(argv)
     if args.expect_version is not None and not args.expect_version.strip():
         parser.error("--expect-version cannot be empty")
+    if args.exclude and args.build is None:
+        parser.error("--exclude needs --build")
     if args.slug is not None and args.build is None:
         parser.error("--slug needs --build")
     if args.html and args.html.suffix.lower() != ".html":
