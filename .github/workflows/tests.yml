@@ -32,7 +32,11 @@ jobs:
       - name: Create a sample ZIP from the test fixtures
         shell: python
         run: |
+          import os
+          import sys
           import zipfile
+          # Actions runs this script from a temporary folder.
+          sys.path.insert(0, os.getcwd())
           from test_wp_release_check import PHP, README
           with zipfile.ZipFile("demo.zip", "w") as archive:
               archive.writestr("demo/demo.php", PHP)
