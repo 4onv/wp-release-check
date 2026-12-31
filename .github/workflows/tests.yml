@@ -4,6 +4,9 @@ on:
     branches: [main]
   pull_request:
   workflow_dispatch:
+  schedule:
+    # Run on Monday at 03:17 UTC to catch changes in Python and runner images.
+    - cron: '17 3 * * 1'
 
 permissions:
   contents: read
