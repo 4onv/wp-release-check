@@ -258,6 +258,63 @@ class ReleaseTests(unittest.TestCase):
         self.invoke("--previous", prior, code=1)
         self.assertEqual(self.codes, ["BASE"])
 
+    def test_reject_numeric_downgrades(self):
+        prior = self.root / "before.zip"
+        for old, new in [("2.10.0", "2.9.0"), ("3.0", "2.99.99"), ("1.2.3.1", "1.2.3")]:
+            with self.subTest(old=old, new=new):
+                self.bundle(PHP.replace("1.2.0", old), README.replace("1.2.0", old), path=prior)
+                self.bundle(PHP.replace("1.2.0", new), README.replace("1.2.0", new))
+                self.invoke("--previous", prior, code=1)
+                self.assertEqual(self.codes, ["DOWNGRADE"])
+
+    def test_numeric_upgrade_and_custom_labels(self):
+        prior = self.root / "before.zip"
+        for old, new in [("2.9.0", "2.10.0"), ("1.0-rc1", "1.0"), ("2", "daily")]:
+            with self.subTest(old=old, new=new):
+                self.bundle(PHP.replace("1.2.0", old), README.replace("1.2.0", old), path=prior)
+                self.bundle(PHP.replace("1.2.0", new), README.replace("1.2.0", new))
+                self.invoke("--previous", prior, "--strict")
+
+    def test_no_downgrade_output(self):
+        prior = self.root / "before.zip"
+        self.bundle(PHP.replace("1.2.0", "1.3.0"), README.replace("1.2.0", "1.3.0"), path=prior)
+        self.invoke("--build", self.folder, "--previous", prior, code=1)
+        self.assertIn("DOWNGRADE", self.codes)
+        self.assertFalse(self.path.exists())
+
+    def test_exclusions_are_relative_and_exact(self):
+        for name in ("tests/local.php", "docs/old notes.txt", "docs/manual.txt",
+                     "vendor/autoload.php", "vendor/tests/runtime.php", "tests-extra/index.php"):
+            path = self.folder / name
+            path.parent.mkdir(exist_ok=True, parents=True)
+            path.write_text("fixture", encoding="utf8")
+        self.invoke("--build", self.folder, "--exclude", "tests/", "--exclude",
+                    "docs/old notes.txt", "--strict")
+        with zipfile.ZipFile(self.path) as archive:
+            self.assertEqual(archive.namelist(), [
+                "demo/demo.php", "demo/docs/manual.txt", "demo/readme.txt",
+                "demo/tests-extra/index.php", "demo/vendor/autoload.php",
+                "demo/vendor/tests/runtime.php",
+            ])
+        self.assertTrue((self.folder / "tests/local.php").exists())
+
+    def test_invalid_or_unmatched_exclusions(self):
+        for value in ["", "..", "/docs", "C:/tmp", "build/*", "./file", "docs//x", "typo"]:
+            with self.subTest(value=value):
+                self.invoke("--build", self.folder, "--exclude", value, code=2)
+                self.assertEqual(self.codes, ["INPUT"])
+                self.assertFalse(self.path.exists())
+
+    def test_excluding_the_main_file_fails_validation(self):
+        self.invoke("--build", self.folder, "--exclude", "demo.php", code=1)
+        self.assertEqual(self.codes, ["MAIN"])
+        self.assertFalse(self.path.exists())
+
+    def test_exclude_requires_build(self):
+        with contextlib.redirect_stderr(io.StringIO()), self.assertRaises(SystemExit) as exc:
+            wp.main(["demo.zip", "--exclude", "tests"])
+        self.assertEqual(exc.exception.code, 2)
+
     def test_text_mode(self):
         self.bundle()
         buffer = io.StringIO()
