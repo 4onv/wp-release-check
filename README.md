@@ -7,6 +7,16 @@ Check the ZIP that will reach your WordPress users. Catch a stale **Stable tag**
 
 One Python file, no installed dependencies. The checker reads ZIP metadata and bounded file headers locally. It never executes plugin PHP, extracts the archive, or contacts a WordPress site.
 
+## Help test a real plugin
+
+Do you maintain a WordPress plugin? Try this on a local copy of your last release. If you have two ZIPs, check the newer one against its predecessor.
+
+```sh
+python wp_release_check.py current.zip --previous older.zip --html review.html
+```
+
+[Share a test result](https://github.com/HafizMohsinRaza/wp-release-check/issues/1) or [report a bug](https://github.com/HafizMohsinRaza/wp-release-check/issues/new). Which plugin layout did you try, what did you expect, and which finding helped or looked wrong? Include your operating system, Python version and the finding code. A short summary is enough. Keep private code, customer data, raw reports and commercial ZIPs off public issues.
+
 ## Try it
 
 Download [wp_release_check.py](wp_release_check.py) and use Python 3.10 or newer. On Windows you can substitute `py` for `python`.
@@ -50,15 +60,25 @@ The builder sorts paths, fixes timestamps and file permissions, and uses level 9
 
 Build from a **staging directory** containing only files you plan to ship. The builder skips Git and SVN metadata, `.github`, `.gitignore`, IDE folders, `node_modules`, Python caches, nested ZIPs, `.env` and `.env.*`. It keeps `vendor`, tests, source maps, and other files unless you remove them first. Inspect the contents before distributing an archive.
 
+### Exclude development files
+
+For a project that ships its Composer dependencies but keeps tests and build notes alongside them, exclude only the paths you intend to omit.
+
+```sh
+python wp_release_check.py dist.zip --build ./my-plugin --exclude tests/ --exclude "docs/build notes.txt"
+```
+
+Each `--exclude` selects one exact, case-sensitive file or directory relative to the source root. Use forward slashes. Excluding `tests/` keeps `vendor/tests/` and `tests-extra/`. The original files stay in place. Absolute paths, patterns, parent paths and unmatched entries fail the build, so a typo cannot silently change the release. A path inside an already skipped folder will also be unmatched.
+
 ## Compare with the installed version
 
 ```sh
 python wp_release_check.py my-plugin-1.4.0.zip --previous my-plugin-1.3.0.zip --html review.html
 ```
 
-Open `review.html` in any browser. The self-contained report lists additions, removals, modifications and the uncompressed size delta. Review removed files for missing assets and increased minimum versions for compatibility changes. A changed installation folder or changed files without a version bump fail the check.
+Open `review.html` in any browser. The self-contained report lists additions, removals, modifications and the uncompressed size delta. Review removed files for missing assets and increased minimum versions for compatibility changes. A changed installation folder or changed files without a version bump fail the check. Numeric downgrades also fail. For example, the checker rejects release `2.9.0` when the previous ZIP contains `2.10.0`.
 
-Use `--json` to send the same findings to another tool. The result has `ok`, `plugin`, `files`, `bytes`, `findings` and `changes`. Each finding includes `level`, `code` and `message`. The comparison uses ZIP CRC and uncompressed file size for change detection. It does not verify authenticity, byte-for-byte equality, or version ordering.
+Use `--json` to send the same findings to another tool. The result has `ok`, `plugin`, `files`, `bytes`, `findings` and `changes`. Each finding includes `level`, `code` and `message`. The comparison uses ZIP CRC and uncompressed file size for change detection. The comparison cannot confirm authenticity or byte-for-byte equality. Version ordering covers one to four numeric components of up to nine digits each. Missing components compare as zero. For labels such as `2.0-rc1`, use `--expect-version` to match a specific string.
 
 ## Use in GitHub Actions
 
@@ -66,7 +86,7 @@ Place this step after your workflow builds the plugin ZIP. The runner needs Bash
 
 ```yaml
 - name: Check the WordPress release
-  uses: HafizMohsinRaza/wp-release-check@main
+  uses: HafizMohsinRaza/wp-release-check@v0.2.0
   with:
     archive: dist/my-plugin.zip
     version: '1.4.0'
@@ -86,7 +106,7 @@ Only `archive` is required. Set `previous` to a prior ZIP path to enable compari
 | `README`, `STABLE`, `TAG` | Include a readme and pin its Stable tag to the plugin version. A missing readme or unpinned tag is a warning unless `--wordpress-org` is set. A mismatched version is an error. |
 | `TESTED`, `REQUIRES`, `DOMAIN` | Check compatibility declarations and the text domain. A tested version below the WordPress minimum fails the check. |
 | `EXTRA`, `LIMIT` | Remove development files or reduce the number of PHP files directly inside the plugin folder. |
-| `BASE`, `SLUG`, `BUMP`, `MINIMUM` | Verify the prior ZIP, keep the install path stable, bump changed releases and explain compatibility changes. |
+| `BASE`, `SLUG`, `BUMP`, `DOWNGRADE`, `MINIMUM` | Verify the prior ZIP, keep the install path stable, bump changed releases and explain compatibility changes. |
 | `INPUT` | Check file paths, readability, size, existing output files and ZIP format. |
 
 Exit status **0** passes, **1** indicates failed checks, and **2** indicates invalid arguments or an input/output error. With `--strict` a warning also produces status 1. A validation failure can still produce an HTML report. Input failures do not produce one.
