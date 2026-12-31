@@ -1,0 +1,53 @@
+name: WP Release Check
+description: Check a built WordPress plugin ZIP before distributing it
+author: Hafiz Mohsin Raza
+branding:
+  color: blue
+  icon: package
+inputs:
+  archive:
+    description: Path to a single plugin ZIP
+    required: true
+  previous:
+    description: Optional path to a prior release ZIP
+    required: false
+  version:
+    description: Exact expected plugin version without a tag prefix
+    required: false
+  strict:
+    description: Treat warnings as failures
+    default: "false"
+  wordpress-org:
+    description: Require readme.txt and a pinned Stable tag
+    default: "false"
+  report:
+    description: Optional new .html report path
+    required: false
+runs:
+  using: composite
+  steps:
+    - name: Inspect plugin files and release headers
+      shell: bash
+      env:
+        CHECKER_PATH: ${{ github.action_path }}
+        ARCHIVE: ${{ inputs.archive }}
+        PRIOR: ${{ inputs.previous }}
+        EXPECTED: ${{ inputs.version }}
+        STRICT: ${{ inputs.strict }}
+        DIRECTORY_MODE: ${{ inputs.wordpress-org }}
+        REPORT: ${{ inputs.report }}
+      run: |
+        set -euo pipefail
+        options=()
+        for flag in "$STRICT" "$DIRECTORY_MODE"; do
+          case "$flag" in
+            true|false) ;;
+            *) echo "Boolean options must be true or false" >&2; exit 2 ;;
+          esac
+        done
+        if [[ "$STRICT" == true ]]; then options+=(--strict); fi
+        if [[ "$DIRECTORY_MODE" == true ]]; then options+=(--wordpress-org); fi
+        if [[ -n "$PRIOR" ]]; then options+=("--previous=$PRIOR"); fi
+        if [[ -n "$EXPECTED" ]]; then options+=("--expect-version=$EXPECTED"); fi
+        if [[ -n "$REPORT" ]]; then options+=("--html=$REPORT"); fi
+        python -I "$CHECKER_PATH/wp_release_check.py" "${options[@]}" -- "$ARCHIVE"
