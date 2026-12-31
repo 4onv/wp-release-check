@@ -1,0 +1,24 @@
+[build-system]
+requires = ["setuptools>=77"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "wp-release-check"
+version = "0.1.0"
+description = "Build, validate and compare WordPress plugin release ZIPs offline"
+readme = "README.md"
+requires-python = ">=3.10"
+license = "MIT"
+authors = [{name = "Hafiz Mohsin Raza"}]
+dependencies = []
+keywords = ["wordpress", "plugins", "release", "zip", "ci"]
+
+[project.urls]
+Repository = "https://github.com/HafizMohsinRaza/wp-release-check"
+Issues = "https://github.com/HafizMohsinRaza/wp-release-check/issues"
+
+[project.scripts]
+wp-release-check = "wp_release_check:main"
+
+[tool.setuptools]
+py-modules = ["wp_release_check"]
