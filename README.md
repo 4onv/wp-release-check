@@ -7,6 +7,27 @@ Check the ZIP that will reach your WordPress users. Catch a stale **Stable tag**
 
 One Python file, no installed dependencies. The checker reads ZIP metadata and bounded file headers locally. It never executes plugin PHP, extracts the archive, or contacts a WordPress site.
 
+[Check your own ZIP](#try-it) · [Share a test result](#help-test-a-real-plugin) · [Contribute a CLI version flag](https://github.com/HafizMohsinRaza/wp-release-check/issues/2)
+
+## Try a known failure first
+
+[See the Windows and Linux comparison](https://github.com/HafizMohsinRaza/wp-release-lab/actions/runs/53059648439) or reproduce it locally with Git and Python 3.10+. From an empty directory, run these commands. The example uses a fictional plugin from [WP Release Lab](https://github.com/HafizMohsinRaza/wp-release-lab).
+
+```sh
+git clone --depth 1 --branch v0.2.0 https://github.com/HafizMohsinRaza/wp-release-check.git
+git clone --depth 1 https://github.com/HafizMohsinRaza/wp-release-lab.git
+python wp-release-lab/lab.py --case downgrade --export example
+python wp-release-check/wp_release_check.py example/downgrade/candidate.zip --previous example/downgrade/previous.zip
+```
+
+The last command **should fail** with `DOWNGRADE` and exit 1. It would replace 2.10.0 with 2.9.0. Reverse the files to simulate a valid upgrade.
+
+```sh
+python wp-release-check/wp_release_check.py example/downgrade/previous.zip --previous example/downgrade/candidate.zip
+```
+
+Expect `PASS` and exit 0. For the commands below, change into the `wp-release-check` directory or put the checker beside your ZIPs.
+
 ## Help test a real plugin
 
 Do you maintain a WordPress plugin? Try this on a local copy of your last release. If you have two ZIPs, check the newer one against its predecessor.
